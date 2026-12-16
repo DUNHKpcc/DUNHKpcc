@@ -6,7 +6,9 @@ import urllib.request
 
 token = os.getenv('GITHUB_TOKEN', '')
 SHANGHAI_TZ = datetime.timezone(datetime.timedelta(hours=8))
-current_time = datetime.datetime.now(SHANGHAI_TZ).strftime('%Y-%m-%d %H:%M:%S')
+now_shanghai = datetime.datetime.now(SHANGHAI_TZ)
+current_time = now_shanghai.strftime('%Y-%m-%d %H:%M:%S')
+cache_bust = now_shanghai.strftime('%Y%m%d%H%M%S')
 
 TOP_PROJECTS = [
     'QuantumNous/new-api',
@@ -59,8 +61,8 @@ abstract_tpl = """# Hi, I'm {github_name} (@{github_username})
 
 ## Abstract
 <p>
-  <img src="./profile/stats.svg" alt="{github_name}'s Github Stats" width="58%" />
-  <img src="./profile/top-langs.svg" alt="{github_name}'s Top Langs" width="37%" />
+  <img src="./profile/stats.svg?v={cache_bust}" alt="{github_name}'s Github Stats" width="58%" />
+  <img src="./profile/top-langs.svg?v={cache_bust}" alt="{github_name}'s Top Langs" width="37%" />
 </p>
 
 ![skills](https://skillicons.dev/icons?i=go,ts,js,py,rust,react,nodejs,tailwind,docker,linux,nginx,mysql,redis,sqlite,git,githubactions,vscode)
@@ -83,6 +85,7 @@ def render(github_username: str, github_data: dict) -> str:
     markdown = abstract_tpl.format(
         github_username=github_username,
         github_name=github_data['name'],
+        cache_bust=cache_bust,
     )
     top_section = top_repos_header
     for repo in github_data['top_repos']:

@@ -4,8 +4,8 @@
 
 ## Abstract
 <p>
-  <img src="./profile/stats.svg" alt="SunJiaHao's Github Stats" width="58%" />
-  <img src="./profile/top-langs.svg" alt="SunJiaHao's Top Langs" width="37%" />
+  <img src="./profile/stats.svg?v=20261216215522" alt="SunJiaHao's Github Stats" width="58%" />
+  <img src="./profile/top-langs.svg?v=20261216215522" alt="SunJiaHao's Top Langs" width="37%" />
 </p>
 
 ![skills](https://skillicons.dev/icons?i=go,ts,js,py,rust,react,nodejs,tailwind,docker,linux,nginx,mysql,redis,sqlite,git,githubactions,vscode)
@@ -21,4 +21,4 @@
 |[dpcc-harness](https://github.com/DUNHKpcc/dpcc-harness)|Open-source, desktop client/UI build to harness Pi and any other Agent accepting Agent Client Protocol. Run multiple AI coding agents side by side with rich tool visualization, MCP integrations, built-in terminal, git, browser and just about anything else you may need.|`9⭐`|
 
 
-*Last updated on: 2026-12-16 21:52:33*
+*Last updated on: 2026-12-16 21:55:22*
