@@ -1,6 +1,7 @@
 import datetime
 import json
 import os
+import re
 import urllib.request
 
 token = os.getenv('GITHUB_TOKEN', '')
@@ -35,6 +36,12 @@ def format_repo(repo: dict) -> dict:
     }
 
 
+def format_star_count(total: int) -> str:
+    if total >= 1000:
+        return f'{total / 1000:.1f}k'
+    return str(total)
+
+
 def fetcher(username: str):
     user = fetch_json(f'https://api.github.com/users/{username}')
     top_repos = [format_repo(fetch_json(f'https://api.github.com/repos/{full_name}')) for full_name in TOP_PROJECTS]
@@ -42,6 +49,7 @@ def fetcher(username: str):
     return {
         'name': user.get('name') or username,
         'top_repos': top_repos,
+        'total_stars': sum(repo['star'] for repo in top_repos),
     }
 
 
@@ -84,6 +92,28 @@ def render(github_username: str, github_data: dict) -> str:
     return markdown
 
 
+def update_stats_svg_stars(total_stars: int, stats_path: str = './profile/stats.svg') -> None:
+    if not os.path.exists(stats_path):
+        return
+    with open(stats_path, 'r', encoding='utf-8') as f:
+        svg = f.read()
+    star_text = format_star_count(total_stars)
+    svg = re.sub(
+        r'(Total Stars Earned:\s*)([^,<]+)',
+        rf'\g<1>{star_text}',
+        svg,
+        count=1,
+    )
+    svg = re.sub(
+        r'(<text\b[^>]*data-testid="stars"[^>]*>)([^<]*)(</text>)',
+        rf'\g<1>{star_text}\g<3>',
+        svg,
+        count=1,
+    )
+    with open(stats_path, 'w', encoding='utf-8') as f:
+        f.write(svg)
+
+
 def writer(markdown: str) -> bool:
     try:
         with open('./README.md', 'w', encoding='utf-8') as f:
@@ -98,7 +128,8 @@ def main():
     github_username = os.getenv('GITHUB_USERNAME') or 'DUNHKpcc'
     github_data = fetcher(github_username)
     markdown = render(github_username, github_data)
-    writer(markdown)
+    if writer(markdown):
+        update_stats_svg_stars(github_data['total_stars'])
 
 
 if __name__ == '__main__':

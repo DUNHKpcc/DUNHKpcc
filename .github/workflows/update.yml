@@ -39,7 +39,7 @@ jobs:
         run: |
           git config user.name "${GIT_USER}"
           git config user.email "${GIT_EMAIL}"
-          git add ./README.md
+          git add ./README.md ./profile/stats.svg
           git diff --cached --quiet && exit 0
           git commit -m ":book: update by GitHub Actions"
           git push -u origin master
