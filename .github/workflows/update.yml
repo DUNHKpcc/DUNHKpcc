@@ -12,29 +12,34 @@ on:
         description: 'Reason'
         required: false
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v1
-      with:
-        ref: "master"
-    - uses: actions/setup-python@v2
-      with:
-        python-version: '3.8'
-    - run: |
-        sudo timedatectl set-timezone "Asia/Shanghai"
-        pip install -r requirements.txt
-        python ./update.py
-    - name: update readme
-      env:
-        GIT_USER: "GitHub Actions"
-        GIT_EMAIL: "action@github.com"
-      run: |
-        git config user.name "${GIT_USER}"
-        git config user.email "${GIT_EMAIL}"
-        git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git
-        git checkout master
-        git add ./README.md
-        git commit -m ":book: update by GitHub Actions"
-        git push -u origin master
+      - uses: actions/checkout@v4
+        with:
+          ref: "master"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo timedatectl set-timezone "Asia/Shanghai"
+          pip install -r requirements.txt
+          python ./update.py
+        env:
+          GITHUB_USERNAME: ${{ github.repository_owner }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: update readme
+        env:
+          GIT_USER: "GitHub Actions"
+          GIT_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com"
+        run: |
+          git config user.name "${GIT_USER}"
+          git config user.email "${GIT_EMAIL}"
+          git add ./README.md
+          git diff --cached --quiet && exit 0
+          git commit -m ":book: update by GitHub Actions"
+          git push -u origin master

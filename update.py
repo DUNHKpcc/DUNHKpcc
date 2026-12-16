@@ -1,151 +1,128 @@
-import requests
-import os
 import datetime
-from dateutil import tz
+import json
+import os
+import urllib.request
 
-token = ''
-current_time = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+token = os.getenv('GITHUB_TOKEN', '')
+SHANGHAI_TZ = datetime.timezone(datetime.timedelta(hours=8))
+current_time = datetime.datetime.now(SHANGHAI_TZ).strftime('%Y-%m-%d %H:%M:%S')
 top_repo_num = 10
 recent_repo_num = 10
 
-from_zone = tz.tzutc()
-to_zone = tz.tzlocal()
+
+def fetch_json(url: str):
+    headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'DUNHKpcc-profile-updater'}
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode('utf-8'))
 
 
 def fetcher(username: str):
     result = {
-        'name': '',
+        'name': username,
         'public_repos': 0,
         'top_repos': [],
-        'recent_repos': []
+        'recent_repos': [],
     }
-    user_info_url = "https://api.github.com/users/{}".format(username)
-    header = {} if token == "" else {"Authorization": "bearer {}".format(token)}
-    res = requests.get(user_info_url, header)
-    user = res.json()
-    result['name'] = user['name']
+    user = fetch_json(f'https://api.github.com/users/{username}')
+    result['name'] = user.get('name') or username
+
     repos = []
-    for i in range(1, 2 + user['public_repos'] // 100):
-        all_repos_url = "https://api.github.com/users/{}/repos?per_page=100&page={}".format(username, i)
-        res = requests.get(all_repos_url, header)
-        repos.extend(res.json())
+    for i in range(1, 2 + user.get('public_repos', 0) // 100):
+        repos.extend(fetch_json(f'https://api.github.com/users/{username}/repos?per_page=100&page={i}'))
+
     processed_repos = []
     for repo in repos:
-        if repo['fork']:
+        if repo.get('fork'):
             continue
-        processed_repo = {
+        desc = (repo.get('description') or '-').replace('|', '\\|').strip()
+        pushed_dt = datetime.datetime.strptime(repo['pushed_at'], '%Y-%m-%dT%H:%M:%SZ').replace(
+            tzinfo=datetime.timezone.utc
+        ).astimezone(SHANGHAI_TZ)
+        processed_repos.append({
             'score': repo['stargazers_count'] + repo['watchers_count'] + repo['forks_count'],
             'star': repo['stargazers_count'],
             'link': repo['html_url'],
             'created_at': repo['created_at'],
             'updated_at': repo['updated_at'],
-            'pushed_at': repo['pushed_at'],
+            'pushed_at': pushed_dt.strftime('%Y-%m-%d %H:%M:%S'),
             'name': repo['name'],
-            'description': repo['description']
-        }
-        date = datetime.datetime.strptime(processed_repo['pushed_at'], "%Y-%m-%dT%H:%M:%SZ")
-        date = date.replace(tzinfo=from_zone)
-        date = date.astimezone(to_zone)
-        processed_repo['pushed_at'] = date.strftime('%Y-%m-%d %H:%M:%S')
-        processed_repos.append(processed_repo)
-    top_repos = sorted(processed_repos, key=lambda x: x['star'], reverse=True)
-    top_repos = top_repos[:top_repo_num]
-    result['top_repos'] = top_repos
-    recent_repos = sorted(processed_repos, key=lambda x: x['pushed_at'], reverse=True)
-    recent_repos = recent_repos[:recent_repo_num]
-    result['recent_repos'] = recent_repos
+            'description': desc,
+        })
+
+    result['top_repos'] = sorted(processed_repos, key=lambda x: x['star'], reverse=True)[:top_repo_num]
+    result['recent_repos'] = sorted(processed_repos, key=lambda x: x['pushed_at'], reverse=True)[:recent_repo_num]
     return result
 
-abstract_tpl = """## Abstract
+
+abstract_tpl = """# Hi, I'm {github_name} (@{github_username})
+
+> Building AI Coding Agents, LLM Gateways & Developer Tools · [DPCC API](https://api.dpccgaming.xyz) · [Claude-Guardian](https://api.dpccgaming.xyz/guardian)
+
+## Abstract
 <p>
   <img src="./profile/stats.svg" alt="{github_name}'s Github Stats" width="58%" />
   <img src="./profile/top-langs.svg" alt="{github_name}'s Top Langs" width="37%" />
 </p>
 
-<a href="https://github.com/songquanpeng/stats-cards">
-<p>
-  <img src="https://stats.justsong.cn/api/leetcode/?username=quanpeng&theme=light" alt="JustSong's LeetCode Stats" width="49%" />
-  <img src="https://stats.justsong.cn/api/zhihu/?username=songwonderful&theme=light" alt="JustSong's Zhihu Stats" width="49%" />
-</p>
-</a>
-
-![skills](https://skillicons.dev/icons?i=c,cpp,go,py,html,css,js,nodejs,java,md,pytorch,tensorflow,flask,fastapi,express,qt,react,cmake,docker,git,linux,nginx,mysql,redis,sqlite,githubactions,heroku,vercel,visualstudio,vscode)
+![skills](https://skillicons.dev/icons?i=go,ts,js,py,rust,react,nodejs,tailwind,docker,linux,nginx,mysql,redis,sqlite,git,githubactions,vscode)
 
 """
 
-zhihu_tpl = "[![{github_name}'s Zhihu Stats](https://stats.justsong.cn/api/zhihu?username={zhihu_username})](https://github.com/songquanpeng/readme-stats)\n"
+top_repos_header = """
+## Top Projects
+|Project|Description|Stars|
+|:--|:--|:--|
+"""
 
-recent_repos_tpl = """\n## Recent Updates
+recent_repos_header = """
+## Recent Updates
 |Project|Description|Last Update|
 |:--|:--|:--|
 """
 
-top_repos_tpl = """\n## Top Projects
-|Project|Description|Stars|
-|:--|:--|:--|
-""".format(current_time)
-
 footer_tpl = f"""
-\n
+
 *Last updated on: {current_time}*
 """
 
 
-def render(github_username, github_data, zhihu_username='') -> str:
-    markdown = ""
-    global abstract_tpl
-    if zhihu_username:
-        abstract_tpl += zhihu_tpl
-    markdown += abstract_tpl.format(github_username=github_username, github_name=github_data['name'],
-                                    zhihu_username=zhihu_username)
-    global top_repos_tpl
+def render(github_username: str, github_data: dict) -> str:
+    markdown = abstract_tpl.format(
+        github_username=github_username,
+        github_name=github_data['name'],
+    )
+    top_section = top_repos_header
     for repo in github_data['top_repos']:
-        top_repos_tpl += "|[{name}]({link})|{description}|`{star}⭐`|\n".format(**repo)
-    markdown += top_repos_tpl
-    global recent_repos_tpl
+        top_section += '|[{name}]({link})|{description}|`{star}⭐`|\n'.format(**repo)
+    markdown += top_section
+
+    recent_section = recent_repos_header
     for repo in github_data['recent_repos']:
         repo['date'] = repo['pushed_at'].replace('-', '--').replace(' ', '-').replace(':', '%3A')
-        recent_repos_tpl += "|[{name}]({link})|{description}|![{pushed_at}](https://img.shields.io/badge/{date}-brightgreen?style=flat-square)|\n".format(**repo)
-    markdown += recent_repos_tpl
+        recent_section += '|[{name}]({link})|{description}|![{pushed_at}](https://img.shields.io/badge/{date}-brightgreen?style=flat-square)|\n'.format(**repo)
+    markdown += recent_section
     markdown += footer_tpl
     return markdown
 
 
-def writer(markdown) -> bool:
-    ok = True
+def writer(markdown: str) -> bool:
     try:
-        with open('./README.md', 'w') as f:
+        with open('./README.md', 'w', encoding='utf-8') as f:
             f.write(markdown)
+        return True
     except IOError:
-        ok = False
         print('unable to write to file')
-    return ok
-
-
-def pusher():
-    commit_message = ":pencil2: update on {}".format(current_time)
-    os.system('git add ./README.md')
-    if os.getenv('DEBUG'):
-        return
-    os.system('git commit -m "{}"'.format(commit_message))
-    os.system('git push')
+        return False
 
 
 def main():
-    global top_repo_num
-    global recent_repo_num
-    top_repo_num = 10
-    recent_repo_num = 10
-    github_username = os.getenv('GITHUB_USERNAME')
-    if not github_username:
-        cwd = os.getcwd()
-        github_username = os.path.split(cwd)[-1]
-    zhihu_username = os.getenv('ZHIHU_USERNAME')
+    github_username = os.getenv('GITHUB_USERNAME') or 'DUNHKpcc'
     github_data = fetcher(github_username)
-    markdown = render(github_username, github_data, zhihu_username)
-    if writer(markdown):
-        pass
-        # pusher()
+    markdown = render(github_username, github_data)
+    writer(markdown)
 
 
 if __name__ == '__main__':
