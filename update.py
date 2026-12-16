@@ -6,7 +6,6 @@ import urllib.request
 token = os.getenv('GITHUB_TOKEN', '')
 SHANGHAI_TZ = datetime.timezone(datetime.timedelta(hours=8))
 current_time = datetime.datetime.now(SHANGHAI_TZ).strftime('%Y-%m-%d %H:%M:%S')
-recent_repo_num = 10
 
 TOP_PROJECTS = [
     'QuantumNous/new-api',
@@ -28,38 +27,22 @@ def fetch_json(url: str):
 
 def format_repo(repo: dict) -> dict:
     desc = (repo.get('description') or '-').replace('|', '\\|').strip()
-    pushed_dt = datetime.datetime.strptime(repo['pushed_at'], '%Y-%m-%dT%H:%M:%SZ').replace(
-        tzinfo=datetime.timezone.utc
-    ).astimezone(SHANGHAI_TZ)
     return {
         'star': repo['stargazers_count'],
         'link': repo['html_url'],
-        'pushed_at': pushed_dt.strftime('%Y-%m-%d %H:%M:%S'),
         'name': repo['name'],
         'description': desc,
     }
 
 
 def fetcher(username: str):
-    result = {
-        'name': username,
-        'top_repos': [],
-        'recent_repos': [],
-    }
     user = fetch_json(f'https://api.github.com/users/{username}')
-    result['name'] = user.get('name') or username
-
-    for full_name in TOP_PROJECTS:
-        repo = fetch_json(f'https://api.github.com/repos/{full_name}')
-        result['top_repos'].append(format_repo(repo))
-
-    repos = []
-    for i in range(1, 2 + user.get('public_repos', 0) // 100):
-        repos.extend(fetch_json(f'https://api.github.com/users/{username}/repos?per_page=100&page={i}'))
-
-    processed_repos = [format_repo(repo) for repo in repos if not repo.get('fork')]
-    result['recent_repos'] = sorted(processed_repos, key=lambda x: x['pushed_at'], reverse=True)[:recent_repo_num]
-    return result
+    top_repos = [format_repo(fetch_json(f'https://api.github.com/repos/{full_name}')) for full_name in TOP_PROJECTS]
+    top_repos.sort(key=lambda x: x['star'], reverse=True)
+    return {
+        'name': user.get('name') or username,
+        'top_repos': top_repos,
+    }
 
 
 abstract_tpl = """# Hi, I'm {github_name} (@{github_username})
@@ -82,12 +65,6 @@ top_repos_header = """
 |:--|:--|:--|
 """
 
-recent_repos_header = """
-## Recent Updates
-|Project|Description|Last Update|
-|:--|:--|:--|
-"""
-
 footer_tpl = f"""
 
 *Last updated on: {current_time}*
@@ -103,12 +80,6 @@ def render(github_username: str, github_data: dict) -> str:
     for repo in github_data['top_repos']:
         top_section += '|[{name}]({link})|{description}|`{star}⭐`|\n'.format(**repo)
     markdown += top_section
-
-    recent_section = recent_repos_header
-    for repo in github_data['recent_repos']:
-        repo['date'] = repo['pushed_at'].replace('-', '--').replace(' ', '-').replace(':', '%3A')
-        recent_section += '|[{name}]({link})|{description}|![{pushed_at}](https://img.shields.io/badge/{date}-brightgreen?style=flat-square)|\n'.format(**repo)
-    markdown += recent_section
     markdown += footer_tpl
     return markdown
 
