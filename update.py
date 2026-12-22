@@ -17,6 +17,7 @@ TOP_PROJECTS = [
     'DUNHKpcc/dpcc-harness',
     'router-for-me/CLIProxyAPI',
 ]
+TOTAL_STARS_LABEL = '30k+'
 
 
 def fetch_json(url: str):
@@ -100,7 +101,7 @@ def update_stats_svg_stars(total_stars: int, stats_path: str = './profile/stats.
         return
     with open(stats_path, 'r', encoding='utf-8') as f:
         svg = f.read()
-    star_text = format_star_count(total_stars)
+    star_text = TOTAL_STARS_LABEL or format_star_count(total_stars)
     svg = re.sub(
         r'(Total Stars Earned:\s*)([^,<]+)',
         rf'\g<1>{star_text}',
